@@ -1,6 +1,7 @@
 # Air raid map
 
-A map of Ukraine on a tile: by raion, red for a red-level alert, yellow for yellow level (drones), the number of regions
+A map of Ukraine on a tile: by raion, red for a red-level alert, yellow for yellow level (drones). In English or Russian with the screen, or in
+Ukrainian by the tile's option **Language of the words**, the number of regions
 under alert above it and your own region below it. Data: [siren.pp.ua](https://siren.pp.ua), no token needed.
 
 > Not a warning system. Data can be late or missing: always follow the sirens and official alerts.

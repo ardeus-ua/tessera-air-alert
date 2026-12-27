@@ -45,32 +45,6 @@ def simplify(points, tolerance):
     return simplify(points[:at + 1], tolerance)[:-1] + simplify(points[at:], tolerance)
 
 
-def cross(o, a, b):
-    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
-
-def triangulate(ring):
-    """Ear clipping of a simple polygon with positive area: triples of indices."""
-    left = list(range(len(ring)))
-    out = []
-    while len(left) > 3:
-        for k in range(len(left)):
-            i, j, l = left[k - 1], left[k], left[(k + 1) % len(left)]
-            a, b, c = ring[i], ring[j], ring[l]
-            if cross(a, b, c) <= 0:
-                continue
-            if any(ring[p] not in (a, b, c) and cross(a, b, ring[p]) >= 0 and cross(b, c, ring[p]) >= 0
-                   and cross(c, a, ring[p]) >= 0 for p in left):
-                continue
-            out.append((i, j, l))
-            del left[k]
-            break
-        else:
-            raise ValueError('cannot triangulate: the simplified outline crosses itself')
-    out.append(tuple(left))
-    return out
-
-
 def loops(ring):
     """The simple rings of a ring that touches itself (rounding to the grid pinches narrow necks)."""
     path, seen, out = [], {}, []
@@ -112,18 +86,12 @@ def thin(ring, tolerance, junctions):
 
 
 def shape(ring, tolerance, junctions):
-    """Thin a ring and triangulate it; a finer tolerance when the coarse one folds it over."""
-    for t in (tolerance, tolerance / 2, tolerance / 4, 0):
+    """Thin a ring; a finer tolerance when the coarse one leaves nothing of it."""
+    for t in (tolerance, tolerance / 4, 0):
         out = thin(ring, t, junctions)
-        if len(out) < 3:
-            continue
-        if area(out) < 0:
-            out = out[::-1]
-        try:
-            return out, triangulate(out)
-        except ValueError:
-            continue
-    raise ValueError('cannot triangulate a ring')
+        if len(out) > 2 and area(out):
+            return out
+    return ring
 
 
 def read(source, level):
@@ -166,21 +134,18 @@ def main(oblast_file, raion_file):
             biggest = max(rings, key=lambda r: abs(area(r)))
             for ring in rings:
                 if ring is biggest or abs(area(ring)) >= MIN_AREA:
-                    out, tris = shape(ring, tolerance, junctions)
-                    found.append((index, out, tris))
+                    found.append((index, shape(ring, tolerance, junctions)))
         # Large to small, so a city lies over the raion around it.
         found.sort(key=lambda r: -abs(area(r[1])))
         return found
 
-    points, triangles, rows, borders = [], [], [], []
-    for index, ring, tris in shapes(raions, TOLERANCE):
-        first, tri_first = len(points), len(triangles)
+    points, rows, borders = [], [], []
+    for index, ring in shapes(raions, TOLERANCE):
+        rows.append((index, len(points), len(ring)))
         points += ring
-        triangles += [tuple(first + i for i in t) for t in tris]
-        rows.append((index, first, len(ring), tri_first, len(tris)))
     # An oblast's border: every edge of a raion that no other raion of the same oblast walks too.
     sides = {}
-    for index, first, count, _, _ in rows:
+    for index, first, count in rows:
         for i in range(count):
             a, b = first + i, first + (i + 1) % count
             key = frozenset((points[a], points[b]))
@@ -195,14 +160,12 @@ def main(oblast_file, raion_file):
              '#include <cstdint>', '', 'namespace esphome::air_alerts_map {', '',
              f'constexpr int REGIONS = {len(ORDER)};', f'constexpr int RAIONS = {len(raions)};',
              f'constexpr int MAP_W = {WIDTH};', f'constexpr int MAP_H = {height};', '',
-             'struct Ring { uint8_t raion; uint16_t first, count, tri_first, tri_count; };',
+             'struct Ring { uint8_t raion; uint16_t first, count; };',
              'struct Border { uint16_t from, to; uint8_t region, other; };', '',
              '// The oblast of every raion.', 'static const uint8_t RAION_REGION[RAIONS] = {',
              '    ' + ', '.join(str(o) for o, _, _ in raions) + ',', '};', '',
              'static const uint16_t POINTS[][2] = {']
     lines += [f'    {{{x}, {y}}},' for x, y in points]
-    lines += ['};', '', 'static const uint16_t TRIANGLES[][3] = {']
-    lines += [f'    {{{a}, {b}, {c}}},' for a, b, c in triangles]
     lines += ['};', '', 'static const Ring RINGS[] = {']
     lines += [f'    {{{", ".join(map(str, row))}}},' for row in rows]
     lines += ['};', '', 'static const Border BORDERS[] = {']
@@ -216,7 +179,7 @@ def main(oblast_file, raion_file):
                       script.read_text(encoding='utf-8'))
     assert n == 1
     script.write_text(text, encoding='utf-8')
-    print(f'{len(raions)} raions, {len(rows)} rings, {len(points)} points, {len(triangles)} triangles, height {height}')
+    print(f'{len(raions)} raions, {len(rows)} rings, {len(points)} points, height {height}')
 
 
 if __name__ == '__main__':

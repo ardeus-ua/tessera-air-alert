@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 - 2026-12-27
+- No more fine lines inside the coloured raions, and the calm raions show their borders.
+- Russian, and Ukrainian as a choice of the tile (Language of the words).
+- Build the screen again. The sensor script stays as it is.
+
 ## 0.2.0 - 2026-12-27
 - The map shows raions: only the part of an oblast under alert is coloured.
 - Build the screen again, then copy the new `home_assistant/air_alerts.py` to `/config/air_alerts.py`.

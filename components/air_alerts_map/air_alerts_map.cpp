@@ -1,5 +1,6 @@
 #include "air_alerts_map.h"
 #include "geometry.h"
+#include "spans.h"
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -24,6 +25,7 @@ class MapTile : public tessera::Tile {
     home_ = atoi(c.options["region"] | "9");
     if (home_ < 0 || home_ >= REGIONS) home_ = 9;
 
+    prefix_ = std::string(c.options["language"] | "auto") == "uk" ? "uk_" : "";
     compact_ = c.columns < 2 && c.rows < 2;
     const int title_h = ui::line_height(compact_ ? Font::VALUE : Font::TITLE);
     const int line_h = ui::line_height(Font::BODY);
@@ -79,15 +81,13 @@ class MapTile : public tessera::Tile {
     std::string title, line;
     if (!known_) {
       // Never a calm map without data: say so.
-      title = plugin_->text(chosen_ ? "no_data" : "choose");
+      title = word_(chosen_ ? "no_data" : "choose");
     } else {
       title = compact_ ? std::to_string(count)
-                       : count ? tessera::format(plugin_->text("count"), count) : std::string(plugin_->text("calm"));
-      const std::string key = "r" + std::to_string(home_);
+                       : count ? tessera::format(word_("count"), count) : std::string(word_("calm"));
       const int status = level_(home_);
-      line = std::string(plugin_->text(key.c_str())) + ": " +
-             plugin_->text(status == 2 ? "alert" : status == 1 ? "partial" : "clear");
-      if (compact_) line = plugin_->text(status == 2 ? "alert" : status == 1 ? "partial" : "clear");
+      const char *said = word_(status == 2 ? "alert" : status == 1 ? "partial" : "clear");
+      line = compact_ ? std::string(said) : std::string(word_("r" + std::to_string(home_))) + ": " + said;
     }
     if (compact_) ui::set_font(title_, known_ ? Font::VALUE : Font::BODY);
     ui::set_text(title_, title);
@@ -103,6 +103,9 @@ class MapTile : public tessera::Tile {
   }
 
  private:
+  // A word in the tile's language: the screen's own, or Ukrainian under its own keys.
+  const char *word_(const std::string &key) const { return plugin_->text((prefix_ + key).c_str()); }
+
   static bool read_(const char *state, uint8_t *out) {
     const size_t length = strlen(state);
     if (length == REGIONS) {
@@ -139,7 +142,8 @@ class MapTile : public tessera::Tile {
   lv_color_t fill_(int raion) const {
     if (levels_[raion] == 2) return ui::tone_color(Tone::ALERT, theme::INK);
     if (levels_[raion] == 1) return ui::tone_color(Tone::BUSY, theme::INK);
-    return ui::color(theme::TRACK);
+    // Calm: a shade off the card, so the raion shows on it in both looks.
+    return lv_color_mix(ui::color(theme::INK), ui::color(theme::TRACK), 22);
   }
 
   static void draw_(lv_event_t *e) {
@@ -170,27 +174,41 @@ class MapTile : public tessera::Tile {
       }
     };
 
-    // The raions, large to small, with thin borders between them.
+    // The raions, large to small, row by row.
+    lv_draw_rect_dsc_t fill;
+    lv_draw_rect_dsc_init(&fill);
+    for (const Ring &ring : RINGS) {
+      fill.bg_color = self->fill_(ring.raion);
+      int top = INT32_MAX, bottom = INT32_MIN;
+      for (int i = 0; i < ring.count; ++i) {
+        const int y = py(ring.first + i);
+        top = y < top ? y : top;
+        bottom = y > bottom ? y : bottom;
+      }
+      top = top < clip.y1 ? clip.y1 : top;
+      bottom = bottom > clip.y2 ? clip.y2 : bottom;
+      for (int y = top; y <= bottom; ++y) {
+        row_spans(
+            ring.count, y,
+            [&](int i, float &x, float &yy) {
+              x = static_cast<float>(px(ring.first + i));
+              yy = static_cast<float>(py(ring.first + i));
+            },
+            [&](int from, int to) {
+              const lv_area_t stretch = {from, y, to, y};
+              lv_draw_rect(layer, &fill, &stretch);
+            });
+      }
+    }
+    // Borders after every fill: quiet ones between calm raions first, light ones around the coloured over them.
     lv_draw_line_dsc_t thin;
     lv_draw_line_dsc_init(&thin);
-    thin.color = ui::color(theme::CARD);
     thin.width = 1;
-    for (const Ring &ring : RINGS) {
-      lv_draw_triangle_dsc_t fill;
-      lv_draw_triangle_dsc_init(&fill);
-      fill.color = self->fill_(ring.raion);
-      for (int t = ring.tri_first; t < ring.tri_first + ring.tri_count; ++t) {
-        int top = INT32_MAX, bottom = INT32_MIN;
-        for (int k = 0; k < 3; ++k) {
-          const int y = py(TRIANGLES[t][k]);
-          fill.p[k].x = px(TRIANGLES[t][k]);
-          fill.p[k].y = y;
-          top = y < top ? y : top;
-          bottom = y > bottom ? y : bottom;
-        }
-        if (bottom >= clip.y1 && top <= clip.y2) lv_draw_triangle(layer, &fill);
-      }
-      outline(ring.first, ring.count, thin);
+    for (int alerted = 0; alerted < 2; ++alerted) {
+      thin.color = ui::color(alerted ? theme::CARD : theme::MUTED);
+      thin.opa = alerted ? LV_OPA_COVER : LV_OPA_50;
+      for (const Ring &ring : RINGS)
+        if ((self->levels_[ring.raion] > 0) == (alerted == 1)) outline(ring.first, ring.count, thin);
     }
     // The oblasts over them, then the chosen one over its neighbours.
     lv_draw_line_dsc_t edge;
@@ -213,6 +231,7 @@ class MapTile : public tessera::Tile {
   }
 
   const tessera::Plugin *plugin_;
+  std::string prefix_;
   int width_ = 0, height_ = 0, home_ = 9;
   bool compact_ = false, known_ = false, chosen_ = false;
   uint8_t levels_[RAIONS] = {0};

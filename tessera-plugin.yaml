@@ -1,7 +1,7 @@
 # Air raid map of Ukraine. The data is a sensor in Home Assistant (README.md, "Set up"), made by home_assistant/air_alerts.py
 # from siren.pp.ua.
 id: air_alerts_map
-version: 0.2.0
+version: 0.3.0
 api: "0.9"
 icon: alert
 maintainer: ardeus-ua
@@ -11,7 +11,7 @@ topics: [home]
 requires:
   esphome: 2026.6.2
 boards: any
-flash_kb: 100
+flash_kb: 80
 
 tiles:
   - id: map
@@ -22,6 +22,12 @@ tiles:
     example: tile_example
     domains: [sensor]
     options:
+      - id: language
+        kind: choice
+        label: language
+        hint: language_hint
+        default: auto
+        choices: [{ value: auto, label: language_auto }, { value: uk, label: language_uk }]
       - id: region
         kind: choice
         label: region
