@@ -24,6 +24,12 @@ under alert above it and your own region below it. Data: [siren.pp.ua](https://s
 3. In the Tessera app add the plugin to your screen and apply.
 4. Place **Alert map** in Layout, choose `sensor.air_alerts_map` and your region.
 
+## Privacy
+
+The screen itself connects to nothing outside your home. The sensor script in Home Assistant asks
+[siren.pp.ua](https://siren.pp.ua) for the alerts every 30 seconds and for the list of regions once a day. The service
+sees your network's public IP address; nothing about your home, your entities or the region you chose is sent.
+
 ## Map data
 
 Boundaries: OCHA's Common Operational Dataset of Ukraine,

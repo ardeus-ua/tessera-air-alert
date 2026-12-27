@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1
+
+- The map is drawn in the screen's own colours again, as Tessera's rules ask: the colours of alerts.in.ua of 0.4.0 are
+  gone.
+- The plugins page says that the data comes from a service outside the home.
+- Build the screen again. The sensor script stays as it is.
+
 ## 0.4.0
 
 - The map uses the colours of alerts.in.ua, in the light and the dark look: beige or navy for calm raions, the site's

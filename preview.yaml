@@ -1,4 +1,4 @@
-# Crimea and Luhansk always, a few oblasts under alert, a few partial.
+# A real answer of home_assistant/air_alerts.py (2026-12-27), and a calm map.
 tiles:
   - tile: map
     name: Alerts
@@ -18,6 +18,6 @@ tiles:
     sizes: [2x2]
 states:
   sensor.air_alerts_map:
-    state: "ANNAANNPNNPNANNNPNNANAPNNNA"
+    state: "qqqWAVFggqqKAAAqKAAVVVlqqSABAAAEUBAAAhgAAQVAAAA"
   sensor.air_alerts_calm:
-    state: "NNNNNNNNNNNNNNNNNNNNNNNNNNN"
+    state: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
