@@ -1,6 +1,6 @@
 # Air raid map
 
-A map of Ukraine on a tile: red for an oblast under air raid alert, amber for a partial alert, the number of regions
+A map of Ukraine on a tile: red for an oblast with a red-level alert anywhere in it, yellow for yellow level only (drones), the number of regions
 under alert above it and your own region below it. Data: [siren.pp.ua](https://siren.pp.ua), no token needed.
 
 > Not a warning system. Data can be late or missing: always follow the sirens and official alerts.

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The sensor of the Air raid map: prints one letter per region from siren.pp.ua.
 
-A: air raid in the whole region, P: in a part of it, N: none. On any failure it prints nothing and exits with 1,
+The colour follows the threat level, not the area: A: red level anywhere in the region, P: yellow level only
+(drones and other early warnings), N: none. On any failure it prints nothing and exits with 1,
 so the tile says "no data" and never shows a calm map it cannot know.
 """
 import json
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from datetime import datetime, timezone
 
 API = 'https://siren.pp.ua/api/v3/'
 CACHE = os.path.join(tempfile.gettempdir(), 'air_alerts_regions.json')
@@ -49,40 +51,47 @@ def tree(fresh=False):
 
 
 def index(states):
-    """Every region id -> (place in ORDER, whether it is the whole region), and the districts of each place."""
-    places, districts = {}, {}
+    """Every region id -> its place in ORDER."""
+    places = {}
 
-    def walk(node, place, whole):
-        places[node['regionId']] = (place, whole)
-        if node.get('regionType') == 'District':
-            districts.setdefault(place, set()).add(node['regionId'])
+    def walk(node, place):
+        places[node['regionId']] = place
         for child in node.get('regionChildIds') or []:
-            walk(child, place, False)
+            walk(child, place)
 
     for state in states:
-        name = state['regionName']
-        oblast = CITIES.get(name, name)
+        oblast = CITIES.get(state['regionName'], state['regionName'])
         if oblast in ORDER:
-            walk(state, ORDER.index(oblast), name not in CITIES)
-    return places, districts
+            walk(state, ORDER.index(oblast))
+    return places
+
+
+def is_red(alert):
+    """Yellow only when the answer says so: an alert without a level counts as red."""
+    levels = [level.get('alertLevel') for level in alert.get('activeAlertLevels') or []]
+    return not levels or any(level != 'Yellow' for level in levels)
+
+
+def is_stuck(region, alert):
+    """A community by the front can keep an alert for months, which would paint its whole oblast for good."""
+    if region.get('regionType') != 'Community':
+        return False
+    try:
+        since = datetime.strptime(alert['lastUpdate'][:19], '%Y-%m-%dT%H:%M:%S').replace(tzinfo=timezone.utc)
+    except (KeyError, ValueError):
+        return False
+    return (datetime.now(timezone.utc) - since).total_seconds() > 86400
 
 
 def letters(alerts, states):
-    places, districts = index(states)
-    whole, part = set(), {}
+    places = index(states)
+    red, yellow = set(), set()
     for region in alerts:
-        if not any(a['type'] == 'AIR' for a in region['activeAlerts']):
-            continue
-        place, is_whole = places.get(region['regionId'], (None, False))
-        if place is None:
-            continue
-        if is_whole:
-            whole.add(place)
-        else:
-            part.setdefault(place, set()).add(region['regionId'])
-    # Every district under alert is the whole region under alert.
-    whole |= {p for p, ids in part.items() if p in districts and districts[p] <= ids}
-    return ''.join('A' if i in whole else 'P' if i in part else 'N' for i in range(len(ORDER)))
+        place = places.get(region['regionId'])
+        for alert in region['activeAlerts']:
+            if place is not None and alert['type'] == 'AIR' and not is_stuck(region, alert):
+                (red if is_red(alert) else yellow).add(place)
+    return ''.join('A' if i in red else 'P' if i in yellow else 'N' for i in range(len(ORDER)))
 
 
 def main():
@@ -91,7 +100,7 @@ def main():
     if not isinstance(alerts, list) or not alerts:
         raise ValueError('no alerts in the answer')
     states = tree()
-    known = index(states)[0]
+    known = index(states)
     if any(r['regionId'] not in known and r['regionId'] != '0' for r in alerts):
         states = tree(fresh=True)
     print(letters(alerts, states))

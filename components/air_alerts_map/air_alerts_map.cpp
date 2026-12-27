@@ -11,7 +11,7 @@ using tessera::Tone;
 namespace ui = tessera::ui;
 
 // The tile: the map of Ukraine drawn from geometry.h, the number of regions under alert and the chosen region.
-// The state of the entity is the string of home_assistant/air_alerts.py, one letter per region: A alert, P partial, N none.
+// The state of the entity is the string of home_assistant/air_alerts.py, one letter per region: A red level, P yellow level, N none.
 class MapTile : public tessera::Tile {
  public:
   explicit MapTile(const tessera::Plugin *plugin) : plugin_(plugin) {}
