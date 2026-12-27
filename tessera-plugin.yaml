@@ -1,0 +1,30 @@
+# Air raid map of Ukraine. The data is a sensor in Home Assistant (README.md, "Set up"), made by home_assistant/air_alerts.py
+# from siren.pp.ua.
+id: air_alerts_map
+version: 0.1.0
+api: "0.9"
+icon: alert
+maintainer: ardeus-ua
+license: MIT
+stage: beta
+topics: [home]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 24
+
+tiles:
+  - id: map
+    name: tile_name
+    icon: alert
+    sizes: { min: 1x1, max: 4x4, full: true }
+    memory: 500
+    example: tile_example
+    domains: [sensor]
+    options:
+      - id: region
+        kind: choice
+        label: region
+        hint: region_hint
+        default: "9"
+        choices: [{ value: "0", label: r0 }, { value: "1", label: r1 }, { value: "2", label: r2 }, { value: "3", label: r3 }, { value: "4", label: r4 }, { value: "5", label: r5 }, { value: "6", label: r6 }, { value: "7", label: r7 }, { value: "8", label: r8 }, { value: "9", label: r9 }, { value: "10", label: r10 }, { value: "11", label: r11 }, { value: "12", label: r12 }, { value: "13", label: r13 }, { value: "14", label: r14 }, { value: "15", label: r15 }, { value: "16", label: r16 }, { value: "17", label: r17 }, { value: "18", label: r18 }, { value: "19", label: r19 }, { value: "20", label: r20 }, { value: "21", label: r21 }, { value: "22", label: r22 }, { value: "23", label: r23 }, { value: "24", label: r24 }, { value: "25", label: r25 }, { value: "26", label: r26 }]

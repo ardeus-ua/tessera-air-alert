@@ -1,0 +1,23 @@
+# Crimea and Luhansk always, a few oblasts under alert, a few partial.
+tiles:
+  - tile: map
+    name: Alerts
+    entity: sensor.air_alerts_map
+    options: { region: "9" }
+    sizes: [full]
+  - tile: map
+    name: Calm
+    entity: sensor.air_alerts_calm
+    sizes: [2x2]
+  - tile: map
+    name: Small
+    entity: sensor.air_alerts_map
+    sizes: [1x1]
+  - tile: map
+    name: No sensor
+    sizes: [2x2]
+states:
+  sensor.air_alerts_map:
+    state: "ANNAANNPNNPNANNNPNNANAPNNNA"
+  sensor.air_alerts_calm:
+    state: "NNNNNNNNNNNNNNNNNNNNNNNNNNN"

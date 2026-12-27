@@ -1,0 +1,4 @@
+# Changelog
+
+## 0.1.0 - 2026-12-27
+- First version: the map, the number of regions under alert and your region.
