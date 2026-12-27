@@ -1,6 +1,6 @@
 # Air raid map
 
-A map of Ukraine on a tile: red for an oblast with a red-level alert anywhere in it, yellow for yellow level only (drones), the number of regions
+A map of Ukraine on a tile: by raion, red for a red-level alert, yellow for yellow level (drones), the number of regions
 under alert above it and your own region below it. Data: [siren.pp.ua](https://siren.pp.ua), no token needed.
 
 > Not a warning system. Data can be late or missing: always follow the sirens and official alerts.
@@ -25,5 +25,6 @@ under alert above it and your own region below it. Data: [siren.pp.ua](https://s
 
 ## Map data
 
-Boundaries: [geoBoundaries](https://www.geoboundaries.org) UKR ADM1, from OpenStreetMap, under the
-[Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). © OpenStreetMap contributors.
+Boundaries: OCHA's Common Operational Dataset of Ukraine,
+[cod-ab-ukr on HDX](https://data.humdata.org/dataset/cod-ab-ukr), under
+[CC BY-IGO](https://creativecommons.org/licenses/by/3.0/igo/), simplified for the screen.

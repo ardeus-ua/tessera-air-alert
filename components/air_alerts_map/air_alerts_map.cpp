@@ -1,5 +1,6 @@
 #include "air_alerts_map.h"
 #include "geometry.h"
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -11,7 +12,8 @@ using tessera::Tone;
 namespace ui = tessera::ui;
 
 // The tile: the map of Ukraine drawn from geometry.h, the number of regions under alert and the chosen region.
-// The state of the entity is the string of home_assistant/air_alerts.py, one letter per region: A red level, P yellow level, N none.
+// The state of the entity is the string of home_assistant/air_alerts.py: a level for every raion (0 none, 1 yellow,
+// 2 red), three to a character. The older string of 27 letters, one per oblast (A red, P yellow, N none), is read too.
 class MapTile : public tessera::Tile {
  public:
   explicit MapTile(const tessera::Plugin *plugin) : plugin_(plugin) {}
@@ -59,24 +61,19 @@ class MapTile : public tessera::Tile {
   }
 
   void on_state(JsonObjectConst data) override {
-    const char *state = data["state"] | "";
-    char next[REGIONS + 1] = {0};
-    bool ok = strlen(state) == REGIONS;
-    for (int i = 0; ok && i < REGIONS; ++i) {
-      ok = state[i] == 'A' || state[i] == 'P' || state[i] == 'N';
-      next[i] = state[i];
-    }
+    uint8_t next[RAIONS] = {0};
+    const bool ok = read_(data["state"] | "", next);
     if (!ok) memset(next, 0, sizeof(next));
     chosen_ = !data["state"].isNull();
-    const bool changed = memcmp(next, states_, sizeof(states_)) != 0;
-    memcpy(states_, next, sizeof(states_));
+    const bool changed = memcmp(next, levels_, sizeof(levels_)) != 0;
+    memcpy(levels_, next, sizeof(levels_));
     known_ = ok;
     if (changed && map_) lv_obj_invalidate(map_);
   }
 
   void on_tick(uint32_t) override {
     int count = 0;
-    for (int i = 0; known_ && i < REGIONS; ++i) count += states_[i] != 'N';
+    for (int i = 0; known_ && i < REGIONS; ++i) count += level_(i) > 0;
     const Tone tone = !known_ ? Tone::NORMAL : count ? Tone::ALERT : Tone::GOOD;
 
     std::string title, line;
@@ -87,17 +84,17 @@ class MapTile : public tessera::Tile {
       title = compact_ ? std::to_string(count)
                        : count ? tessera::format(plugin_->text("count"), count) : std::string(plugin_->text("calm"));
       const std::string key = "r" + std::to_string(home_);
-      const char status = states_[home_];
+      const int status = level_(home_);
       line = std::string(plugin_->text(key.c_str())) + ": " +
-             plugin_->text(status == 'A' ? "alert" : status == 'P' ? "partial" : "clear");
-      if (compact_) line = plugin_->text(status == 'A' ? "alert" : status == 'P' ? "partial" : "clear");
+             plugin_->text(status == 2 ? "alert" : status == 1 ? "partial" : "clear");
+      if (compact_) line = plugin_->text(status == 2 ? "alert" : status == 1 ? "partial" : "clear");
     }
     if (compact_) ui::set_font(title_, known_ ? Font::VALUE : Font::BODY);
     ui::set_text(title_, title);
     ui::set_text(home_line_, line);
     ui::set_tone(title_, tone, theme::INK);
-    const char mine = known_ ? states_[home_] : 'N';
-    ui::set_tone(home_line_, mine == 'A' ? Tone::ALERT : mine == 'P' ? Tone::BUSY : Tone::NORMAL, theme::MUTED);
+    const int mine = known_ ? level_(home_) : 0;
+    ui::set_tone(home_line_, mine == 2 ? Tone::ALERT : mine == 1 ? Tone::BUSY : Tone::NORMAL, theme::MUTED);
   }
 
   void on_theme() override {
@@ -106,10 +103,42 @@ class MapTile : public tessera::Tile {
   }
 
  private:
-  lv_color_t fill_(int region) const {
-    const char s = states_[region];
-    if (s == 'A') return ui::tone_color(Tone::ALERT, theme::INK);
-    if (s == 'P') return ui::tone_color(Tone::BUSY, theme::INK);
+  static bool read_(const char *state, uint8_t *out) {
+    const size_t length = strlen(state);
+    if (length == REGIONS) {
+      for (int i = 0; i < RAIONS; ++i) {
+        const char s = state[RAION_REGION[i]];
+        if (s != 'A' && s != 'P' && s != 'N') return false;
+        out[i] = s == 'A' ? 2 : s == 'P' ? 1 : 0;
+      }
+      return true;
+    }
+    if (length != (RAIONS + 2) / 3) return false;
+    static const char ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for (size_t c = 0; c < length; ++c) {
+      const char *at = strchr(ALPHABET, state[c]);
+      if (at == nullptr) return false;
+      const int bits = static_cast<int>(at - ALPHABET);
+      for (int k = 0; k < 3 && c * 3 + k < RAIONS; ++k) {
+        const int level = (bits >> (2 * k)) & 3;
+        if (level > 2) return false;
+        out[c * 3 + k] = level;
+      }
+    }
+    return true;
+  }
+
+  // The highest level of an oblast's raions.
+  int level_(int region) const {
+    int level = 0;
+    for (int i = 0; i < RAIONS; ++i)
+      if (RAION_REGION[i] == region && levels_[i] > level) level = levels_[i];
+    return level;
+  }
+
+  lv_color_t fill_(int raion) const {
+    if (levels_[raion] == 2) return ui::tone_color(Tone::ALERT, theme::INK);
+    if (levels_[raion] == 1) return ui::tone_color(Tone::BUSY, theme::INK);
     return ui::color(theme::TRACK);
   }
 
@@ -123,55 +152,70 @@ class MapTile : public tessera::Tile {
     // Geometry is in MAP_W units across; the same scale both ways keeps the shape.
     auto px = [&](uint16_t i) { return a.x1 + static_cast<int>(static_cast<int64_t>(POINTS[i][0]) * (w - 1) / MAP_W); };
     auto py = [&](uint16_t i) { return a.y1 + static_cast<int>(static_cast<int64_t>(POINTS[i][1]) * (w - 1) / MAP_W); };
-
-    // Rings are ordered large to small, so Kyiv city lies over Kyiv oblast.
-    for (const Ring &ring : RINGS) {
-      lv_draw_triangle_dsc_t fill;
-      lv_draw_triangle_dsc_init(&fill);
-      fill.color = self->fill_(ring.region);
-      for (int t = ring.tri_first; t < ring.tri_first + ring.tri_count; ++t) {
-        for (int k = 0; k < 3; ++k) {
-          fill.p[k].x = px(TRIANGLES[t][k]);
-          fill.p[k].y = py(TRIANGLES[t][k]);
-        }
-        lv_draw_triangle(layer, &fill);
-      }
-      lv_draw_line_dsc_t line;
-      lv_draw_line_dsc_init(&line);
-      line.color = ui::color(theme::CARD);
-      line.width = 1;
-      for (int i = 0; i < ring.count; ++i) {
-        const uint16_t from = ring.first + i, to = ring.first + (i + 1) % ring.count;
+    // The screen redraws in bands: what lies outside this one makes no draw task.
+    const lv_area_t clip = layer->_clip_area;
+    auto inside = [&](const lv_draw_line_dsc_t &line) {
+      const auto top = line.p1.y < line.p2.y ? line.p1.y : line.p2.y;
+      const auto bottom = line.p1.y < line.p2.y ? line.p2.y : line.p1.y;
+      return bottom + line.width >= clip.y1 && top - line.width <= clip.y2;
+    };
+    auto outline = [&](uint16_t first, uint16_t count, lv_draw_line_dsc_t &line) {
+      for (int i = 0; i < count; ++i) {
+        const uint16_t from = first + i, to = first + (i + 1) % count;
         line.p1.x = px(from);
         line.p1.y = py(from);
         line.p2.x = px(to);
         line.p2.y = py(to);
-        lv_draw_line(layer, &line);
+        if (inside(line)) lv_draw_line(layer, &line);
       }
-    }
-    // The chosen region's outline last, over its neighbours.
-    lv_draw_line_dsc_t mark;
-    lv_draw_line_dsc_init(&mark);
-    mark.color = ui::color(theme::INK);
-    mark.width = 2;
-    mark.round_start = mark.round_end = 1;
+    };
+
+    // The raions, large to small, with thin borders between them.
+    lv_draw_line_dsc_t thin;
+    lv_draw_line_dsc_init(&thin);
+    thin.color = ui::color(theme::CARD);
+    thin.width = 1;
     for (const Ring &ring : RINGS) {
-      if (ring.region != self->home_) continue;
-      for (int i = 0; i < ring.count; ++i) {
-        const uint16_t from = ring.first + i, to = ring.first + (i + 1) % ring.count;
-        mark.p1.x = px(from);
-        mark.p1.y = py(from);
-        mark.p2.x = px(to);
-        mark.p2.y = py(to);
-        lv_draw_line(layer, &mark);
+      lv_draw_triangle_dsc_t fill;
+      lv_draw_triangle_dsc_init(&fill);
+      fill.color = self->fill_(ring.raion);
+      for (int t = ring.tri_first; t < ring.tri_first + ring.tri_count; ++t) {
+        int top = INT32_MAX, bottom = INT32_MIN;
+        for (int k = 0; k < 3; ++k) {
+          const int y = py(TRIANGLES[t][k]);
+          fill.p[k].x = px(TRIANGLES[t][k]);
+          fill.p[k].y = y;
+          top = y < top ? y : top;
+          bottom = y > bottom ? y : bottom;
+        }
+        if (bottom >= clip.y1 && top <= clip.y2) lv_draw_triangle(layer, &fill);
       }
+      outline(ring.first, ring.count, thin);
     }
+    // The oblasts over them, then the chosen one over its neighbours.
+    lv_draw_line_dsc_t edge;
+    lv_draw_line_dsc_init(&edge);
+    edge.color = ui::color(theme::MUTED);
+    edge.width = 1;
+    auto side = [&](const Border &border) {
+      edge.p1.x = px(border.from);
+      edge.p1.y = py(border.from);
+      edge.p2.x = px(border.to);
+      edge.p2.y = py(border.to);
+      if (inside(edge)) lv_draw_line(layer, &edge);
+    };
+    for (const Border &border : BORDERS) side(border);
+    edge.color = ui::color(theme::INK);
+    edge.width = 2;
+    edge.round_start = edge.round_end = 1;
+    for (const Border &border : BORDERS)
+      if (border.region == self->home_ || border.other == self->home_) side(border);
   }
 
   const tessera::Plugin *plugin_;
   int width_ = 0, height_ = 0, home_ = 9;
   bool compact_ = false, known_ = false, chosen_ = false;
-  char states_[REGIONS + 1] = {0};
+  uint8_t levels_[RAIONS] = {0};
   lv_obj_t *title_{}, *home_line_{}, *map_{};
 };
 
