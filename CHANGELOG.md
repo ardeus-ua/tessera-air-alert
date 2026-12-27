@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- The map uses the colours of alerts.in.ua, in the light and the dark look: beige or navy for calm raions, the site's
+  yellow and red, thin borders.
+- Build the screen again. The sensor script stays as it is.
+
 ## 0.3.0 - 2026-12-27
 - No more fine lines inside the coloured raions, and the calm raions show their borders.
 - Russian, and Ukrainian as a choice of the tile (Language of the words).

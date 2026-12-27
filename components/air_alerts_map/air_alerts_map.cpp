@@ -1,5 +1,6 @@
 #include "air_alerts_map.h"
 #include "geometry.h"
+#include "palette.h"
 #include "spans.h"
 #include <cstdint>
 #include <cstdlib>
@@ -139,11 +140,14 @@ class MapTile : public tessera::Tile {
     return level;
   }
 
+  // The screen's look, told by how light its card is.
+  static const palette::Look &look_() {
+    return lv_color_brightness(ui::color(theme::CARD)) < 128 ? palette::DARK : palette::LIGHT;
+  }
+
   lv_color_t fill_(int raion) const {
-    if (levels_[raion] == 2) return ui::tone_color(Tone::ALERT, theme::INK);
-    if (levels_[raion] == 1) return ui::tone_color(Tone::BUSY, theme::INK);
-    // Calm: a shade off the card, so the raion shows on it in both looks.
-    return lv_color_mix(ui::color(theme::INK), ui::color(theme::TRACK), 22);
+    const palette::Look &look = look_();
+    return lv_color_hex(levels_[raion] == 2 ? look.red : levels_[raion] == 1 ? look.yellow : look.calm);
   }
 
   static void draw_(lv_event_t *e) {
@@ -200,20 +204,19 @@ class MapTile : public tessera::Tile {
             });
       }
     }
-    // Borders after every fill: quiet ones between calm raions first, light ones around the coloured over them.
+    // Borders after every fill: the raions' faint, the oblasts' stronger.
+    const palette::Look &look = look_();
     lv_draw_line_dsc_t thin;
     lv_draw_line_dsc_init(&thin);
     thin.width = 1;
-    for (int alerted = 0; alerted < 2; ++alerted) {
-      thin.color = ui::color(alerted ? theme::CARD : theme::MUTED);
-      thin.opa = alerted ? LV_OPA_COVER : LV_OPA_50;
-      for (const Ring &ring : RINGS)
-        if ((self->levels_[ring.raion] > 0) == (alerted == 1)) outline(ring.first, ring.count, thin);
-    }
+    thin.color = lv_color_hex(look.line);
+    thin.opa = look.raion_opa;
+    for (const Ring &ring : RINGS) outline(ring.first, ring.count, thin);
     // The oblasts over them, then the chosen one over its neighbours.
     lv_draw_line_dsc_t edge;
     lv_draw_line_dsc_init(&edge);
-    edge.color = ui::color(theme::MUTED);
+    edge.color = lv_color_hex(look.line);
+    edge.opa = look.oblast_opa;
     edge.width = 1;
     auto side = [&](const Border &border) {
       edge.p1.x = px(border.from);
@@ -224,6 +227,7 @@ class MapTile : public tessera::Tile {
     };
     for (const Border &border : BORDERS) side(border);
     edge.color = ui::color(theme::INK);
+    edge.opa = LV_OPA_COVER;
     edge.width = 2;
     edge.round_start = edge.round_end = 1;
     for (const Border &border : BORDERS)
